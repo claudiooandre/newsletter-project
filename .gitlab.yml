@@ -1,0 +1,30 @@
+stages:
+  - build
+  - preview
+  - send
+
+build_pdf:
+  stage: build
+  image: python:3.10
+  script:
+    - pip install -r requirements.txt
+    - python newsletter.py generate
+  artifacts:
+    paths:
+      - newsletter.pdf
+    expire_in: 1 day
+
+review_pdf:
+  stage: preview
+  script:
+    - echo "Manual review of PDF before sending"
+  when: manual
+
+send_email:
+  stage: send
+  image: python:3.10
+  script:
+    - pip install -r requirements.txt
+    - python newsletter.py send
+  when: manual
+  needs: [review_pdf]
