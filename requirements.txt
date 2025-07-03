@@ -1,4 +1,6 @@
-requests
-jinja2
-weasyprint
+jira
 python-dotenv
+requests
+beautifulsoup4
+jinja2
+pdfkit
