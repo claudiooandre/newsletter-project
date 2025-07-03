@@ -7,8 +7,8 @@ from dotenv import load_dotenv
 # Load environment variables from .env file
 load_dotenv()
 
+# Connect to Jira using credentials from environment
 def connect_to_jira():
-    # Connect to Jira using server, user, and API token from environment variables
     server = os.getenv("JIRA_SERVER")
     user = os.getenv("JIRA_USER")
     api_token = os.getenv("JIRA_API_TOKEN")
@@ -16,47 +16,50 @@ def connect_to_jira():
     jira = JIRA(options=options, basic_auth=(user, api_token))
     return jira
 
+# Get all tickets in a specific sprint
 def get_sprint_tickets(jira, project_key, sprint_name):
-    # Search for tickets in a sprint using JQL (Jira Query Language)
     jql = f'project = {project_key} AND "Sprint" = "{sprint_name}"'
     return jira.search_issues(jql, maxResults=100)
 
+# Get all RUN tickets for a team within an optional sprint date range
 def get_run_tickets(jira, project_key, team_name, sprint_start=None, sprint_end=None):
-    # Search for RUN tickets (not in sprint), with optional date filters
     jql = f'project = "{project_key}" AND "Operational Team[Dropdown]" = "{team_name}"'
     if sprint_start and sprint_end:
         jql += f' AND created >= "{sprint_start}" AND created < "{sprint_end}"'
     return jira.search_issues(jql, maxResults=100)
 
+# Try to get the Epic name from the issue
 def get_epic_name(issue, jira):
-    # Try to get the Epic name from the parent field or from a customfield
-    # Returns the Epic key and summary if possible, otherwise 'No Epic'
+    # From parent (e.g. subtask)
     if hasattr(issue.fields, "parent") and issue.fields.parent:
         try:
             epic_issue = jira.issue(issue.fields.parent.key)
             return f"{epic_issue.key} - {epic_issue.fields.summary}"
         except Exception:
             return issue.fields.parent.key
+
+    # From customfield (depends on Jira config)
     if hasattr(issue.fields, "customfield_10008"):
         return getattr(issue.fields, "customfield_10008", "No Epic")
+
     return "No Epic"
 
+# Group issues by Epic and summarize open/closed tickets
 def summarize_projects(issues, jira):
-    # Only include issues that are not Epics
     open_statuses = ["to do", "in progress", "open"]
     closed_statuses = ["done", "closed", "finished"]
-
     epics = defaultdict(lambda: {"open": [], "closed": []})
 
     for issue in issues:
-        # Skip if issue is an Epic
         if issue.fields.issuetype.name.lower() == "epic":
-            continue
+            continue  # Skip Epics
+
         epic = get_epic_name(issue, jira)
         summary = issue.fields.summary
         status = issue.fields.status.name
         status_lower = status.lower()
         line = f"- {summary} | Status: {status}"
+
         if status_lower in closed_statuses:
             epics[epic]["closed"].append(line)
         else:
@@ -73,9 +76,8 @@ def summarize_projects(issues, jira):
             result.extend([f"    {t}" for t in tasks["closed"]])
     return result
 
+# Generate a detailed list of all sprint-related project issues grouped by Epic
 def generate_projects_content(project_key1, sprint_name, project_key2, team_name, sprint_start=None, sprint_end=None, projects_only=False):
-    # Generate a summary of all sprint issues grouped by Epic
-    # If projects_only is True, returns only the grouped list
     jira = connect_to_jira()
     sprint_issues = get_sprint_tickets(jira, project_key1, sprint_name)
     run_issues = get_run_tickets(jira, project_key2, team_name, sprint_start, sprint_end)
@@ -94,18 +96,17 @@ def generate_projects_content(project_key1, sprint_name, project_key2, team_name
 
     return content
 
+# Count number of issues per status (excluding Epics)
 def count_statuses(issues):
-    # Count how many tasks/subtasks are in each status, ignoring Epics
     status_counter = Counter()
     for issue in issues:
-        issue_type = issue.fields.issuetype.name.lower()
-        if issue_type == "epic":
-            continue  # Ignore Epics
+        if issue.fields.issuetype.name.lower() == "epic":
+            continue
         status_counter[issue.fields.status.name] += 1
     return dict(status_counter)
 
+# Extract key fields from a Jira ticket
 def extract_ticket_info(issue):
-    # Extract main info from a Jira ticket
     return {
         'key': issue.key,
         'summary': issue.fields.summary,
@@ -115,8 +116,8 @@ def extract_ticket_info(issue):
         'description': issue.fields.description or 'No description'
     }
 
+# Get list of completed issues with descriptions (for achievements section)
 def summarize_achievements(issues, jira):
-    # List achievements (closed/done/finished issues) with summary and description
     achievements = []
     for issue in issues:
         if issue.fields.status.name.lower() in ["done", "closed", "finished"]:
@@ -124,8 +125,8 @@ def summarize_achievements(issues, jira):
             achievements.append(summary.strip())
     return achievements
 
+# Generate the final newsletter content: status tables or only achievements
 def generate_newsletter_content(project_key1, sprint_name, project_key2, team_name, sprint_start=None, sprint_end=None, achievements_only=False):
-    # Generate the main newsletter content, optionally only achievements
     jira = connect_to_jira()
     sprint_issues = get_sprint_tickets(jira, project_key1, sprint_name)
     run_issues = get_run_tickets(jira, project_key2, team_name, sprint_start, sprint_end)

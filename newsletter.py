@@ -10,11 +10,8 @@ from datetime import datetime, timedelta
 import os
 import re
 
-
+# Calculate current sprint number and its start/end dates
 def get_current_sprint(start_date_str="2023-12-04"):
-    """
-    Calculate the current sprint number and its start/end dates.
-    """
     start_date = datetime.strptime(start_date_str, "%Y-%m-%d")
     today = datetime.today()
     days_since_start = (today - start_date).days
@@ -23,11 +20,8 @@ def get_current_sprint(start_date_str="2023-12-04"):
     sprint_end = sprint_start + timedelta(days=11)
     return sprint_number, sprint_start.strftime("%Y-%m-%d"), sprint_end.strftime("%Y-%m-%d")
 
-
+# Convert list of holidays into an HTML table
 def holidays_to_html_table(holidays):
-    """
-    Convert holidays list to an HTML table.
-    """
     from collections import defaultdict
     from datetime import datetime, timedelta
 
@@ -74,11 +68,8 @@ def holidays_to_html_table(holidays):
     table += "</tbody></table>"
     return table
 
-
+# Convert markdown tables from status string to HTML tables
 def parse_status_to_html_tables(sprint_status):
-    """
-    Parse status markdown tables into HTML tables.
-    """
     tables = re.findall(r"\| Status \| Count \|[\s\S]+?(?=\n\n|$)", sprint_status)
     html_tables = []
     for table in tables:
@@ -99,12 +90,9 @@ def parse_status_to_html_tables(sprint_status):
         html_tables.append(html)
     return html_tables
 
-
+# Format sprint goals as an HTML bullet list
 def format_sprint_goal_list(sprint_goal):
-    """
-    Format the sprint goal string into an HTML bullet list.
-    Uses only ; and | as separators (removes splitting by - or –).
-    """
+    # Use only ; and | as separators (avoid splitting by - or –)
     items = re.split(r";|\|", sprint_goal)
     items = [item.strip() for item in items if item.strip()]
     html = "<ul>"
@@ -113,13 +101,14 @@ def format_sprint_goal_list(sprint_goal):
     html += "</ul>"
     return html
 
-
+# Main logic to generate the newsletter and PDF
 def main():
     load_dotenv()
     PROJECT_KEY1 = "ITOBS"
     PROJECT_KEY2 = "Operations Support"
     TEAM_NAME = "Dev Observability"
 
+    # Get current sprint info
     sprint_number, sprint_start, sprint_end = get_current_sprint()
     sprint_name = str(sprint_number)
     today = datetime.now().strftime("%Y-%m-%d")
@@ -127,33 +116,43 @@ def main():
     sprint_start_jira = sprint_start.replace("-", "/")
     sprint_end_jira = sprint_end.replace("-", "/")
 
+    # Fetch data from Confluence
     members = get_team_members()
     holidays = get_short_holidays_in_sprint(sprint_start, sprint_end)
     birthdays = get_birthdays_from_confluence(sprint_start, sprint_end)
     sprint_goal = get_sprint_goal_from_confluence(sprint_number)
     sprint_goal_html = format_sprint_goal_list(sprint_goal)
 
+    # Fetch Jira achievements and project updates
     achievements = generate_newsletter_content(
-        PROJECT_KEY1, sprint_name, PROJECT_KEY2, TEAM_NAME, sprint_start_jira, sprint_end_jira, achievements_only=True
+        PROJECT_KEY1, sprint_name, PROJECT_KEY2, TEAM_NAME,
+        sprint_start_jira, sprint_end_jira,
+        achievements_only=True
     )
 
     projects = generate_projects_content(
-        PROJECT_KEY1, sprint_name, PROJECT_KEY2, TEAM_NAME, sprint_start_jira, sprint_end_jira, projects_only=True
+        PROJECT_KEY1, sprint_name, PROJECT_KEY2, TEAM_NAME,
+        sprint_start_jira, sprint_end_jira,
+        projects_only=True
     )
 
     holidays_table = holidays_to_html_table(holidays)
 
+    # Parse Jira status section
     sprint_status = generate_newsletter_content(
-        PROJECT_KEY1, sprint_name, PROJECT_KEY2, TEAM_NAME, sprint_start_jira, sprint_end_jira
+        PROJECT_KEY1, sprint_name, PROJECT_KEY2, TEAM_NAME,
+        sprint_start_jira, sprint_end_jira
     )
     sprint_status_tables = parse_status_to_html_tables(sprint_status)
 
+    # Load and render HTML template with data
     from jinja2 import Environment, FileSystemLoader
     import pdfkit
 
     env = Environment(loader=FileSystemLoader('templates'))
     template = env.get_template('newsletter_template.html')
 
+    # Power BI image paths
     powerbi_imgs = [
         os.path.abspath("powerbi1.jpg"),
         os.path.abspath("powerbi2.jpg"),
@@ -174,9 +173,11 @@ def main():
         powerbi_imgs=powerbi_imgs
     )
 
+    # Save HTML output to file
     with open("newsletter.html", "w", encoding="utf-8") as f:
         f.write(html_out)
 
+    # Convert HTML to PDF using wkhtmltopdf
     path_wkhtmltopdf = r"C:\Program Files\wkhtmltopdf\bin\wkhtmltopdf.exe"
     config = pdfkit.configuration(wkhtmltopdf=path_wkhtmltopdf)
     options = {
@@ -184,7 +185,7 @@ def main():
     }
     pdfkit.from_string(html_out, "newsletter.pdf", configuration=config, options=options)
 
-    print("Newsletter PDF gerado com sucesso!")
+    print("Newsletter PDF generated successfully!")
 
 
 if __name__ == "__main__":
