@@ -187,6 +187,15 @@ def main():
 
     print("Newsletter PDF generated successfully!")
 
+    # send the email
+    from utils.send_newsletter import send_newsletter_email
+    send_newsletter_email(
+         subject=f"Newsletter Sprint {sprint_number}",
+         body="",
+         to_emails=[os.getenv("NEWSLETTER_TO")],
+         pdf_path="newsletter.pdf"
+    )
+    print("Newsletter sent by email with success!")
 
 if __name__ == "__main__":
     main()
